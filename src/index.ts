@@ -34,6 +34,7 @@ async function main() {
     }
     const totalMillis = Date.now() - startedAt
     await record('swarm.feed-10.total-millis', totalMillis)
+    exit(0)
 }
 
 async function read(reader: FeedReader, expectedCounter: number) {
