@@ -1,0 +1,55 @@
+#!/usr/bin/env node
+
+import { Bee, FeedReader, PrivateKey, Topic } from '@ethersphere/bee-js'
+import { Arrays, Dates, Strings, System } from 'cafe-utility'
+import { exit } from 'process'
+
+const GLOBAL_TIMEOUT_MINUTES = 5
+
+setTimeout(async () => {
+    console.log(`Script timed out after ${GLOBAL_TIMEOUT_MINUTES} minutes`)
+    await record('swarm.feed-10.total-millis', -1)
+    exit(1)
+}, Dates.minutes(GLOBAL_TIMEOUT_MINUTES))
+
+const beeUrl = Arrays.requireStringArgument(process.argv, 'bee-url')
+const batchId = Arrays.requireStringArgument(process.argv, 'batch')
+const apiHost = Arrays.requireStringArgument(process.argv, 'api-host')
+
+const bee = new Bee(beeUrl)
+const privateKey = new PrivateKey(Strings.randomHex(64))
+const owner = privateKey.publicKey().address().toHex()
+const topic = Topic.fromString(Strings.randomHex(64))
+const writer = bee.makeFeedWriter(topic, privateKey)
+const reader = bee.makeFeedReader(topic, owner)
+
+main()
+
+async function main() {
+    const startedAt = Date.now()
+    for (let counter = 1; counter <= 10; counter++) {
+        const data = JSON.stringify({ counter })
+        await writer.uploadPayload(batchId, data)
+        await read(reader, counter)
+    }
+    const totalMillis = Date.now() - startedAt
+    await record('swarm.feed-10.total-millis', totalMillis)
+}
+
+async function read(reader: FeedReader, expectedCounter: number) {
+    await System.waitFor(
+        async () => {
+            const feedUpdate = await reader.downloadPayload()
+            const data = feedUpdate.payload.toJSON() as any
+            return data.counter === expectedCounter
+        },
+        { attempts: 600, waitMillis: Dates.seconds(1) }
+    )
+}
+
+async function record(label: string, value: number) {
+    await fetch(Strings.joinUrl([apiHost, `/observations/${label}/${value}`]), {
+        method: 'POST',
+        signal: AbortSignal.timeout(Dates.seconds(10))
+    })
+}
