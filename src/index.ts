@@ -10,6 +10,7 @@ const beeUrl = Arrays.requireStringArgument(argv, 'bee-url')
 const batchId = Arrays.requireStringArgument(argv, 'batch')
 const apiHost = Arrays.requireStringArgument(argv, 'api-host')
 const observationKey = Arrays.requireStringArgument(argv, 'observation-key')
+const legacy = Arrays.getBooleanArgument(argv, 'legacy')
 
 setTimeout(async () => {
     console.log(`Script timed out after ${GLOBAL_TIMEOUT_MINUTES} minutes`)
@@ -23,14 +24,20 @@ const owner = privateKey.publicKey().address().toHex()
 const topic = Topic.fromString(Strings.randomHex(64))
 const writer = bee.makeFeedWriter(topic, privateKey)
 const reader = bee.makeFeedReader(topic, owner)
+const randomness = Strings.randomHex(64)
 
 main()
 
 async function main() {
     const startedAt = Date.now()
     for (let counter = 1; counter <= 10; counter++) {
-        const data = JSON.stringify({ counter })
-        await writer.uploadPayload(batchId, data)
+        const data = JSON.stringify({ counter, randomness })
+        if (legacy) {
+            const uploadResult = await bee.uploadData(batchId, data)
+            await writer.uploadReference(batchId, uploadResult.reference)
+        } else {
+            await writer.uploadPayload(batchId, data)
+        }
         await read(reader, counter)
     }
     const totalMillis = Date.now() - startedAt
@@ -41,9 +48,16 @@ async function main() {
 async function read(reader: FeedReader, expectedCounter: number) {
     await System.waitFor(
         async () => {
-            const feedUpdate = await reader.downloadPayload()
-            const data = feedUpdate.payload.toJSON() as any
-            return data.counter === expectedCounter
+            if (legacy) {
+                const { reference } = await reader.downloadReference()
+                const feedUpdate = await bee.downloadData(reference)
+                const data = feedUpdate.toJSON() as any
+                return data.counter === expectedCounter
+            } else {
+                const feedUpdate = await reader.downloadPayload()
+                const data = feedUpdate.payload.toJSON() as any
+                return data.counter === expectedCounter
+            }
         },
         { attempts: 600, waitMillis: Dates.seconds(1) }
     )
