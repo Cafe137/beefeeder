@@ -2,19 +2,20 @@
 
 import { Bee, FeedReader, PrivateKey, Topic } from '@ethersphere/bee-js'
 import { Arrays, Dates, Strings, System } from 'cafe-utility'
-import { exit } from 'process'
+import { argv, exit } from 'process'
 
 const GLOBAL_TIMEOUT_MINUTES = 5
 
+const beeUrl = Arrays.requireStringArgument(argv, 'bee-url')
+const batchId = Arrays.requireStringArgument(argv, 'batch')
+const apiHost = Arrays.requireStringArgument(argv, 'api-host')
+const observationKey = Arrays.requireStringArgument(argv, 'observation-key')
+
 setTimeout(async () => {
     console.log(`Script timed out after ${GLOBAL_TIMEOUT_MINUTES} minutes`)
-    await record('swarm.feed-10.total-millis', -1)
+    await record(`swarm.${observationKey}.total-millis`, -1)
     exit(1)
 }, Dates.minutes(GLOBAL_TIMEOUT_MINUTES))
-
-const beeUrl = Arrays.requireStringArgument(process.argv, 'bee-url')
-const batchId = Arrays.requireStringArgument(process.argv, 'batch')
-const apiHost = Arrays.requireStringArgument(process.argv, 'api-host')
 
 const bee = new Bee(beeUrl)
 const privateKey = new PrivateKey(Strings.randomHex(64))
@@ -33,7 +34,7 @@ async function main() {
         await read(reader, counter)
     }
     const totalMillis = Date.now() - startedAt
-    await record('swarm.feed-10.total-millis', totalMillis)
+    await record(`swarm.${observationKey}.total-millis`, totalMillis)
     exit(0)
 }
 
